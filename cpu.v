@@ -3,16 +3,18 @@ module rv32_cpu
    input	 clk,rst,
 
    input [31:0]	 req_rdata,
-   output [31:0] req_wdata,
+   output [31:0] req_addr, req_wdata,
    output [3:0]	 req_bt_en,
    output	 req_valid,
    input	 req_ack
    );
 
-
    //decode
    wire ir_we = 0; //todo
    reg [31:0] ir, imm;
+   always@(posedge clk) if(rst) ir <= 0;
+   else if(ir_we) ir <= req_rdata;
+      
    wire [6:0] opcode = ir[6:0], funct7 = ir[31:25];   
    wire [2:0] funct3 = ir[14:12];   
    wire [4:0] rd = ir[11:7], rs1 = ir[19:15], rs2 = ir[24:20];
@@ -23,12 +25,15 @@ module rv32_cpu
 	       jtype_imm = $signed({ir[31], ir[19:12], ir[20], ir[30:21], 1'b0}),
 	       ztype_imm = ir[19:15];
    wire [11:0] csr_addr = ir[31:20];
-   
+
+   //大类解码
    wire is_rtype = opcode == 7'b0110011, is_itype = opcode == 7'b0010011,
 	is_stype = opcode == 7'b0100011, is_btype = opcode == 7'b1100011,
 	is_lui   = opcode == 7'b0110111, is_auipc = opcode == 7'b0010111,
 	is_jalr  = opcode == 7'b1100111, is_jal   = opcode == 7'b1101111,
 	is_sys   = opcode == 7'b1110011, is_load  = opcode == 7'b0000011;
+   //具体解码
+   wire	is_addi = is_itype && funct3 == 0;   
    
    always@(*)
      case(1)
@@ -40,5 +45,40 @@ module rv32_cpu
        is_sys  : imm = ztype_imm;
        
        default: imm = 0;
-     endcase
+     endcase // case (1)
+
+   //exec
+   //regf
+   wire rf_we;
+   reg [31:0] rf_wd, rf_rd1, rf_rd2;
+   wire [4:0] rf_wa = rd, rf_ra1 = rs1, rf_ra2 = rs2;
+   reg [31:0] regf [1:31];
+   always@(posedge clk) if(rf_we) regf[rf_wa] <= rf_wd;
+   always@(posedge clk) begin
+      rf_rd1 <= regf[rf_ra1];
+      rf_rd2 <= regf[rf_ra2];
+   end
+   //alu
+   reg [31:0] alu_res;
+   always@(*)
+     case(1)
+       is_addi:  alu_res = rf_rd1 + itype_imm;
+       default:  alu_res = 0;
+     endcase // case (1)
+   
+   //ma todo
+   //wb todo
+   always@(*)
+     case(1)
+       is_itype:  begin
+	  rf_wd = alu_res;
+	  rf_we = 1;
+       end
+       
+       default:  begin
+	  rf_wd = 0;
+	  rf_we = 0;
+       end
+     endcase // case (1)
+   
 endmodule
