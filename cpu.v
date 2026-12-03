@@ -8,7 +8,22 @@ module rv32_cpu
    output	 req_valid,
    input	 req_ack
    );
-
+   reg [2:0] status;
+   localparam stat_if = 0, stat_ex = 1, stat_wb = 2;
+   always@(posedge clk)if(rst) status <= 0;
+   else
+     case(status)
+       stat_if: if(req_ack) status <= status + 1;
+       stat_ex: status <= status + 1;
+       stat_wb: status <= stat_if;
+       default: status <= 0;
+     endcase
+       
+   //ifetch
+   wire pc_en = status == stat_if;
+   reg [31:0] pc;
+   always@(posedge clk)if(rst) pc <= 0;
+   else if(pc_en) pc <= pc + 4;
    //decode
    wire ir_we = 0; //todo
    reg [31:0] ir, imm;
@@ -66,7 +81,10 @@ module rv32_cpu
        default:  alu_res = 0;
      endcase // case (1)
    
-   //ma todo
+   //ma todo: now if only
+   assign req_addr = pc;
+   assign req_valid = pc_en;
+   assign req_bt_en = 0;
    //wb todo
    always@(*)
      case(1)
