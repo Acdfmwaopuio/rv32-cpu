@@ -88,13 +88,9 @@ module rv32_cpu
    //wb todo
    always@(*)
      case(1)
-       is_itype:  begin
-	  rf_wd = alu_res;
-       end
+       is_itype: rf_wd = alu_res;
        
-       default:  begin
-	  rf_wd = 0;
-       end
+       default:  rf_wd = 0;
      endcase // case (1)
    
 endmodule
