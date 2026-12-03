@@ -20,12 +20,12 @@ module rv32_cpu
      endcase
        
    //ifetch
-   wire pc_en = status == stat_if;
+   wire pc_en = status == stat_if && req_ack;
    reg [31:0] pc;
    always@(posedge clk)if(rst) pc <= 0;
    else if(pc_en) pc <= pc + 4;
    //decode
-   wire ir_we = 0; //todo
+   wire ir_we = status == stat_if && req_ack; 
    reg [31:0] ir, imm;
    always@(posedge clk) if(rst) ir <= 0;
    else if(ir_we) ir <= req_rdata;
@@ -64,14 +64,14 @@ module rv32_cpu
 
    //exec
    //regf
-   wire rf_we;
+   wire rf_we = status == stat_wb && is_itype && (rd != 0);
    reg [31:0] rf_wd, rf_rd1, rf_rd2;
    wire [4:0] rf_wa = rd, rf_ra1 = rs1, rf_ra2 = rs2;
    reg [31:0] regf [1:31];
    always@(posedge clk) if(rf_we) regf[rf_wa] <= rf_wd;
    always@(posedge clk) begin
-      rf_rd1 <= regf[rf_ra1];
-      rf_rd2 <= regf[rf_ra2];
+      rf_rd1 <= rf_ra1 == 0 ? 0 : regf[rf_ra1];
+      rf_rd2 <= rf_ra2 == 0 ? 0 : regf[rf_ra2];
    end
    //alu
    reg [31:0] alu_res;
@@ -83,19 +83,17 @@ module rv32_cpu
    
    //ma todo: now if only
    assign req_addr = pc;
-   assign req_valid = pc_en;
+   assign req_valid = status == stat_if;
    assign req_bt_en = 0;
    //wb todo
    always@(*)
      case(1)
        is_itype:  begin
 	  rf_wd = alu_res;
-	  rf_we = 1;
        end
        
        default:  begin
 	  rf_wd = 0;
-	  rf_we = 0;
        end
      endcase // case (1)
    
