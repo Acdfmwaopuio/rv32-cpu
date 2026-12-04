@@ -1,19 +1,19 @@
 // irq-tb.v — 中断进入/返回端到端测试平台（配合 irq.S；判定约定见 irq.S 头部）
 //
-// 生成 hex（在 test/irq/ 目录下执行，gcc 工具链，勿手编指令；irq.hex 属生成产物不入库）:
+// 生成 hex（仓库根目录执行，gcc 工具链，勿手编指令；irq.hex 属生成产物不入库）:
 //   riscv64-unknown-elf-gcc -march=rv32i_zicsr -mabi=ilp32 -mno-relax -nostdlib -nostartfiles -static \
-//     -Wl,-Ttext=0x0,-e,_start,--build-id=none,--no-relax -o /tmp/irq.elf irq.S
-//   riscv64-unknown-elf-objcopy -O binary /tmp/irq.elf /tmp/irq.bin
+//     -Wl,-Ttext=0x0,-e,_start,--build-id=none,--no-relax -o build/irq.elf test/irq/irq.S
+//   riscv64-unknown-elf-objcopy -O binary build/irq.elf build/irq.bin
 //   python3 -c "
 //     import struct
-//     d = open('/tmp/irq.bin','rb').read()
+//     d = open('build/irq.bin','rb').read()
 //     w = list(struct.unpack('<%dI' % (len(d)//4), d))
 //     w += [0x00000013] * (256 - len(w))
-//     open('irq.hex','w').write('\n'.join('%08x' % x for x in w) + '\n)"
+//     open('build/irq.hex','w').write('\n'.join('%08x' % x for x in w) + '\n)"
 //
-// 运行（在 test/irq/ 目录下，$readmemh 相对的是进程 cwd）:
-//   iverilog -g2012 -o ../../build/irq.vvp irq-tb.v ../../cpu.v ../../device/sram/sram_core.v ../../device/sram/sram.v
-//   vvp ../../build/irq.vvp
+// 运行（仓库根目录，$readmemh/$dumpfile 相对 cwd）:
+//   iverilog -g2012 -o build/irq.vvp test/irq/irq-tb.v cpu.v device/sram/sram_core.v device/sram/sram.v
+//   vvp build/irq.vvp
 //
 // 用例（tb 打两次 irq）: trap#1 压栈（mstatus 0x8→0x80: MPIE←MIE、MIE←0）/
 //   mtvec 跳转 + mepc==0x18（单条自旋，精确落点）/ mcause==0x8000000B /
@@ -44,7 +44,7 @@ module tb;
   integer i;
   initial begin
     for (i = 0; i < 16384; i = i + 1) u_sram.core.mem[i] = 32'h00000013;
-    $readmemh("irq.hex", u_sram.core.mem, 0, 255);
+    $readmemh("build/irq.hex", u_sram.core.mem, 0, 255);
   end
 
   always #5 clk = ~clk;
@@ -134,6 +134,8 @@ module tb;
   endtask
 
   initial begin
+    $dumpfile("build/irq.vcd");
+    $dumpvars(0);
     repeat (3) @(posedge clk);
     rst <= 0;
     // 等 setup 完成: x11 == 8

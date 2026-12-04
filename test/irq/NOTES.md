@@ -52,6 +52,26 @@ status 在 E0 沿 wb→intr，trap 写在 **E1 沿**才落地。tb 快照若在"
 - mret 弹栈：MIE←MPIE、MPIE←1（0x80→0x88），与 mret 测试语义咬合。
 - mtvec 跳转走 `{csr_mtvec[31:2], 2'b00}`，handler 需 4 字节对齐。
 
+## C 版（irq.c / irq-c-tb.v）
+
+同一中断流程的 C 语言实现（freestanding，无 libc/启动代码）。tb 断言分
+两层：硬件 CSR 行为 + C 镜像变量经 SRAM 回读——`g_mepc` 必须等于硬件
+`mepc`，C 侧与硬件两条独立路径互证。无启动代码逼出四个手法（详见
+irq.c 头注）：
+
+- CSR 号没有能进通用 `"i"` 约束 → 字符串化 gas ABI 名拼进 asm 模板；
+- gp（x3）无人初始化 → `-msmall-data-limit=0` 禁掉小数据 gp 寻址；
+- `.bss`（g_*，默认脚本排在 0x1200，超出 1KB hex 覆盖）没有 crt0 清 →
+  `_start` 开中断前手动清零（微 crt0），否则 `g_entries` 从 nop 填充值
+  0x13 起步；
+- handler 收尾靠内联 `mret` 不走 epilogue（主循环只自旋，caller-saved
+  clobber 无所谓）；镜像变量必须 `volatile` 保证存储先于 mret 落地。
+
+tb 产物约定（沿 irq-tb.v 改后）：**仓库根目录运行**，hex/vcd/vvp 统一
+`build/`（已 gitignore）；C 版文件名加 `-c` 后缀，不与 asm 版互相覆盖。
+C 镜像地址经 `+gm/+ge/+gc/+gx` 传入（nm 取得，当前链接 0x1200..0x120c，
+重编译后需核对）。
+
 ## 已知边角（本测试未覆盖，记录在案）
 
 `irq_pending` 在 mret 的 wb 拍取的是弹栈**前**的 MIE：mret 刚开中断时
