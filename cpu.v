@@ -72,6 +72,7 @@ module rv32_cpu
 	//jal 不需要重复定义
 	//jalr
 	is_jalr = _is_jalr && funct3 == 7'h00
+	//lui auipc不需要重复定义
 	;
 
    
@@ -91,7 +92,7 @@ module rv32_cpu
    //exec
    //regf
    wire rf_we = status == stat_wb && (rd != 0) && 
-	(is_itype || is_rtype || is_jal || is_jalr);
+	(is_itype || is_rtype || is_jal || is_jalr || is_lui || is_auipc);
    reg [31:0] rf_wd, rf_rd1, rf_rd2;
    wire [4:0] rf_wa = rd, rf_ra1 = rs1, rf_ra2 = rs2;
    reg [31:0] regf [1:31];
@@ -147,7 +148,10 @@ module rv32_cpu
      (* parallel_case *)
      case(1)
        is_itype, is_rtype: rf_wd = alu_res;
-       is_jal, is_jalr: rf_wd = pc + 4; 
+       is_jal, is_jalr: rf_wd = pc + 4;
+       is_lui:   rf_wd = utype_imm;
+       is_auipc: rf_wd = pc + utype_imm;
+       
        default:  rf_wd = 0;
      endcase // case (1)
 

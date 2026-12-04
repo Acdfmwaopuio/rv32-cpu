@@ -1,8 +1,8 @@
 // jal-tb.v — JAL/JALR 指令测试平台（配合 jal.S；判定约定见 jal.S 头部）
 //
 // 生成 hex（在 test/ 目录下执行，gcc 工具链，勿手编指令；jal.hex 属生成产物不入库）:
-//   riscv64-unknown-elf-gcc -march=rv32i -mabi=ilp32 -nostdlib -nostartfiles -static \
-//     -Wl,-Ttext=0x0,-e,_start,--build-id=none -o /tmp/jal.elf jal.S
+//   riscv64-unknown-elf-gcc -march=rv32i -mabi=ilp32 -mno-relax -nostdlib -nostartfiles -static \
+//     -Wl,-Ttext=0x0,-e,_start,--build-id=none,--no-relax -o /tmp/jal.elf jal.S
 //   riscv64-unknown-elf-objcopy -O binary /tmp/jal.elf /tmp/jal.bin
 //   python3 -c "
 //     import struct

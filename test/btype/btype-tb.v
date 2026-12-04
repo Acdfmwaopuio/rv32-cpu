@@ -1,8 +1,8 @@
 // btype-tb.v — B-type branch 指令测试平台（配合 btype.S / btype.hex）
 //
 // 生成 hex（在 test/ 目录下执行，gcc 工具链，勿手编指令）:
-//   riscv64-unknown-elf-gcc -march=rv32i -mabi=ilp32 -nostdlib -nostartfiles -static \
-//     -Wl,-Ttext=0x0,-e,_start,--build-id=none -o /tmp/btype.elf btype.S
+//   riscv64-unknown-elf-gcc -march=rv32i -mabi=ilp32 -mno-relax -nostdlib -nostartfiles -static \
+//     -Wl,-Ttext=0x0,-e,_start,--build-id=none,--no-relax -o /tmp/btype.elf btype.S
 //   riscv64-unknown-elf-objcopy -O binary /tmp/btype.elf /tmp/btype.bin
 //   python3 -c "import struct;d=open('/tmp/btype.bin','rb').read();w=list(struct.unpack('<%dI'%(len(d)//4),d));w+=[0x13]*(256-len(w)) if False else [0x00000013]*(256-len(w));open('btype.hex','w').write('\n'.join('%08x'%x for x in w))"
 //
