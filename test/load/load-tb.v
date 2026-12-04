@@ -10,10 +10,10 @@
 //     w = list(struct.unpack('<%dI' % (len(d)//4), d))
 //     w += [0x00000013] * (256 - len(w))
 //     open('load.hex','w').write('\n'.join('%08x' % x for x in w) + '\n)"
-//   ⚠ -mno-relax / --no-relax 必加（原因见 ../lui/NOTES.md）
+//   ⚠ -mno-relax / --no-relax 必加（原因见 ../utype/NOTES.md）
 //
 // 运行（在 test/load/ 目录下，$readmemh 相对的是进程 cwd）:
-//   iverilog -g2012 -o ../../build/load.vvp load-tb.v ../../cpu.v
+//   iverilog -g2012 -o ../../build/load.vvp load-tb.v ../../cpu.v ../../device/sram/sram_core.v ../../device/sram/sram.v
 //   vvp ../../build/load.vvp            # 程序大小变化时用 +end=<字节数> 覆盖
 //
 // 用例: case0 lw / case1-4 lb 四条字节道 / case5-6 lbu 零扩展
@@ -23,15 +23,23 @@ module tb;
   reg clk = 1'b0, rst = 1'b1;
   wire [31:0] addr, wdata;
   wire [3:0]  bt_en;
-  wire        valid;
-  reg         ack = 1'b0;
+  wire        valid, ack;
 
-  localparam MEMW = 256;
-  reg [31:0] mem [0:MEMW-1];
+  wire [31:0] rdata;
+  sram u_sram
+    (.clk(clk),
+     .req_valid(valid),
+     .req_addr(addr),
+     .req_wdata(wdata),
+     .req_bt_en(bt_en),
+     .req_ack(ack),
+     .req_rdata(rdata));
+
+  // 上电内容：nop 填充 + 程序 hex（层次化写入虚拟 SRAM，见 ../../device/sram/）
   integer i;
   initial begin
-    for (i = 0; i < MEMW; i = i + 1) mem[i] = 32'h00000013; // nop 填充
-    $readmemh("load.hex", mem);
+    for (i = 0; i < 16384; i = i + 1) u_sram.core.mem[i] = 32'h00000013; // nop 填充
+    $readmemh("load.hex", u_sram.core.mem, 0, 255);
   end
 
   integer prog_bytes = 0;
@@ -46,11 +54,10 @@ module tb;
   rv32_cpu dut
     (.clk(clk), .rst(rst),
      .req_addr(addr),
-     .req_rdata(mem[addr[9:2]]),
+     .req_rdata(rdata),
      .req_wdata(wdata), .req_bt_en(bt_en),
      .req_valid(valid), .req_ack(ack));
 
-  always @(posedge clk) ack <= valid;
 
   always @(posedge clk)
     if (valid && ack) begin
