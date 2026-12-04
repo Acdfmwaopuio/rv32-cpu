@@ -4,7 +4,7 @@ module rv32_cpu
 
    input [31:0]	 req_rdata,
    output reg [31:0] req_addr, req_wdata,
-   output [3:0]	 req_bt_en,
+   output reg [3:0]	 req_bt_en,
    output	 req_valid,
    input	 req_ack
    );
@@ -145,6 +145,8 @@ module rv32_cpu
        is_sltiu: alu_res = rf_rd1 < itype_imm;
        //load
        is_load:  alu_res = rf_rd1 + itype_imm;
+       //store
+       is_store: alu_res = rf_rd1 + store_imm;
        
        default:  alu_res = 0;
      endcase // case (1)
@@ -154,13 +156,35 @@ module rv32_cpu
    
    //ma todo: now if only
    wire	is_ma_stat = status == stat_ma;
-   always@(*)begin
-      req_wdata = 0; //todo   
-      req_addr  = is_ma_stat ? alu_res : pc;
-   end
-   
    assign req_valid = status == stat_if || status == stat_ma;
-   assign req_bt_en = 0;
+   //store
+   wire [31:0]  store_byte     = {24'b0, rf_rd2[7:0]}  << {alu_res[1:0], 3'b000},
+		store_halfword = {16'b0, rf_rd2[15:0]} << {alu_res[1], 4'b0000};     
+   always@(*) begin
+      req_addr  = is_ma_stat ? alu_res : pc;
+      req_wdata = 0;
+      req_bt_en = 4'b0000;   
+      if (is_ma_stat && is_store)
+	(* parallel_case *)
+	case (1)
+	  is_sw: begin
+	     req_bt_en = 4'b1111;
+	     req_wdata = rf_rd2;
+	  end
+	  is_sh: begin
+	     req_bt_en = 4'b0011 << {alu_res[1], 1'b0};
+	     req_wdata = store_halfword;
+	  end
+	  is_sb: begin
+	     req_bt_en = 4'b0001 << alu_res[1:0];
+	     req_wdata = store_byte;
+	  end
+	  default:begin
+	     req_bt_en = 0;
+	     req_wdata = 0;
+	  end
+	endcase
+   end
    //rf wb mux todo
    wire [7:0]  load_byte     = req_rdata >> {alu_res[1:0], 3'b000};
    wire [15:0] load_halfword = req_rdata >> {alu_res[1],   4'b0000};   
