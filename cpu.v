@@ -13,7 +13,7 @@ module rv32_cpu
    localparam stat_if = 0, stat_ex = 1, stat_wb = 2, stat_ma = 3;
    
    //ifetch
-   wire	pc_en = status == stat_ex;
+   wire	pc_en = status == stat_wb;
    reg [31:0] pc;
    
    //decode
@@ -41,7 +41,7 @@ module rv32_cpu
 	is_sys   = opcode == 7'b1110011, is_load  = opcode == 7'b0000011;
    
    wire	//具体解码
-	//rtype
+	//rtype 
 	is_add  = is_rtype && funct3 == 0 && funct7 == 7'h00,
 	is_sub  = is_rtype && funct3 == 0 && funct7 == 7'h20,
 	is_xor  = is_rtype && funct3 == 4 && funct7 == 7'h00,
@@ -63,15 +63,15 @@ module rv32_cpu
 	is_slti  = is_itype && funct3 == 2,
 	is_sltiu = is_itype && funct3 == 3,
 	//btype
-	is_beq  = is_btype && funct7 == 7'h00,
-	is_bne  = is_btype && funct7 == 7'h01,
-	is_blt  = is_btype && funct7 == 7'h04,
-	is_bge  = is_btype && funct7 == 7'h05,
-	is_bltu = is_btype && funct7 == 7'h06,
-	is_bgeu = is_btype && funct7 == 7'h07,
+	is_beq  = is_btype && funct3 == 7'h00,
+	is_bne  = is_btype && funct3 == 7'h01,
+	is_blt  = is_btype && funct3 == 7'h04,
+	is_bge  = is_btype && funct3 == 7'h05,
+	is_bltu = is_btype && funct3 == 7'h06,
+	is_bgeu = is_btype && funct3 == 7'h07,
 	//jal 不需要重复定义
 	//jalr
-	is_jalr = _is_jalr && funct7 == 7'h00
+	is_jalr = _is_jalr && funct3 == 7'h00
 	;
 
    
@@ -90,10 +90,16 @@ module rv32_cpu
 
    //exec
    //regf
-   wire rf_we = status == stat_wb && (rd != 0) && (is_itype || is_rtype );
+   wire rf_we = status == stat_wb && (rd != 0) && 
+	(is_itype || is_rtype || is_jal || is_jalr);
    reg [31:0] rf_wd, rf_rd1, rf_rd2;
    wire [4:0] rf_wa = rd, rf_ra1 = rs1, rf_ra2 = rs2;
    reg [31:0] regf [1:31];
+   integer    rf_idx;
+   initial 
+     for(rf_idx = 1; rf_idx <= 31; rf_idx = rf_idx + 1)
+       regf[rf_idx] <= 0;
+   
    always@(posedge clk) if(rf_we) regf[rf_wa] <= rf_wd;
    always@(posedge clk) begin
       rf_rd1 <= rf_ra1 == 0 ? 0 : regf[rf_ra1];
@@ -136,12 +142,12 @@ module rv32_cpu
    assign req_addr = pc;
    assign req_valid = status == stat_if || status == stat_ma;
    assign req_bt_en = 0;
-   //wb mux todo
+   //rf wb mux todo
    always@(*)
      (* parallel_case *)
      case(1)
        is_itype, is_rtype: rf_wd = alu_res;
-       
+       is_jal, is_jalr: rf_wd = pc + 4; 
        default:  rf_wd = 0;
      endcase // case (1)
 
@@ -150,12 +156,14 @@ module rv32_cpu
    else if(pc_en)       
      (* parallel_case *)
      case(1)
-       is_beq:  pc <=  eq ? pc + btype_imm : pc + 4;
-       is_bne:  pc <= !eq ? pc + btype_imm : pc + 4;
-       is_blt:  pc <=  lt ? pc + btype_imm : pc + 4;
-       is_bge:  pc <=  ge ? pc + btype_imm : pc + 4;
+       is_beq : pc <=  eq ? pc + btype_imm : pc + 4;
+       is_bne : pc <= !eq ? pc + btype_imm : pc + 4;
+       is_blt : pc <=  lt ? pc + btype_imm : pc + 4;
+       is_bge : pc <=  ge ? pc + btype_imm : pc + 4;
        is_bltu: pc <= ltu ? pc + btype_imm : pc + 4;
        is_bgeu: pc <= geu ? pc + btype_imm : pc + 4;
+       is_jal : pc <= pc + jtype_imm;
+       is_jalr: pc <= rf_rd1 + itype_imm;
        default: pc <= pc + 4;
      endcase // case (1)
 
