@@ -20,8 +20,9 @@ module rv32_cpu
    //decode
    wire ir_we = status == stat_if && req_ack; 
    reg [31:0] ir, imm;
-   always@(posedge clk) if(rst) ir <= 0;
-   else if(ir_we) ir <= req_rdata;
+   always@(posedge clk) 
+     if(rst || (status == stat_if && !req_ack)) ir <= 0;
+     else if(ir_we) ir <= req_rdata;
       
    wire [6:0] opcode = ir[6:0], funct7 = ir[31:25];   
    wire [2:0] funct3 = ir[14:12];   
