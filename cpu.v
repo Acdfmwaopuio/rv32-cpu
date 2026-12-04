@@ -11,7 +11,7 @@ module rv32_cpu
    );
        
    reg [2:0] status;
-   localparam stat_if = 0, stat_ex = 1, stat_ma = 2, stat_wb = 3;
+   localparam stat_if = 0, stat_ex = 1, stat_ma = 2, stat_wb = 3, stat_intr = 4;
    
    //ifetch
    wire	pc_en = status == stat_wb;
@@ -132,10 +132,16 @@ module rv32_cpu
    //csr regf
    wire csr_we = status == stat_wb && is_csr;
    reg [31:0] csr_rdata, csr_wdata,
-	      csr_mtvec, csr_mepc, csr_mcause, csr_mstatus;
-   initial {csr_rdata, csr_mtvec, csr_mepc, csr_mcause, csr_mstatus} <= 0;
+	      csr_mtvec, csr_mepc, csr_mcause, csr_mstatus, csr_mie;
+   initial {csr_rdata, csr_mtvec, csr_mepc, csr_mcause, csr_mstatus, csr_mie} <= 0;
    always@(posedge clk) begin //to reduce comb path len
-      if(rst) {csr_rdata, csr_mtvec, csr_mepc, csr_mcause, csr_mstatus} <= 0;
+      if(rst) {csr_rdata, csr_mtvec, csr_mepc, csr_mcause, csr_mstatus, csr_mie} <= 0;
+      else if(status == stat_intr) begin
+	 csr_mepc    <= pc;	 
+	 csr_mcause  <= {1'b1, 31'd11};  
+	 csr_mstatus <= {csr_mstatus[31:8], csr_mstatus[3], csr_mstatus[6:4],
+	                 1'b0, csr_mstatus[2:0]};  
+      end
       else
 	case (csr_addr)
 	  12'h300: begin
@@ -146,6 +152,10 @@ module rv32_cpu
 	     if(status == stat_wb && is_mret) 
 	       csr_mstatus <= {csr_mstatus[31:8], 1'b1, csr_mstatus[6:4],
 			       csr_mstatus[7], csr_mstatus[2:0]};
+	  end
+	  12'h304: begin         
+	     csr_rdata <= csr_mie;
+	     if(csr_we) csr_mie <= csr_wdata;
 	  end
 	  12'h305: begin
 	     csr_rdata <= csr_mtvec;
@@ -200,7 +210,7 @@ module rv32_cpu
    wire	lt = $signed(rf_rd1) < $signed(rf_rd2), ltu = rf_rd1 < rf_rd2, 
 	ge = ~lt, geu = ~ltu, eq = rf_rd1 == rf_rd2;
    
-   //ma todo: now if only
+   //ma
    wire	is_ma_stat = status == stat_ma;
    assign req_valid = status == stat_if || status == stat_ma;
    //store
@@ -274,22 +284,25 @@ module rv32_cpu
      endcase
                        
    //pc wb
+   wire irq_pending = irq && csr_mie[3] && csr_mstatus[3];
    always@(posedge clk)if(rst) pc <= 0;
-   else if(pc_en)       
-     (* parallel_case *)
-     case(1)
-       is_beq : pc <=  eq ? pc + btype_imm : pc + 4;
-       is_bne : pc <= !eq ? pc + btype_imm : pc + 4;
-       is_blt : pc <=  lt ? pc + btype_imm : pc + 4;
-       is_bge : pc <=  ge ? pc + btype_imm : pc + 4;
-       is_bltu: pc <= ltu ? pc + btype_imm : pc + 4;
-       is_bgeu: pc <= geu ? pc + btype_imm : pc + 4;
-       is_jal : pc <= pc + jtype_imm;
-       is_jalr: pc <= rf_rd1 + itype_imm;
-       is_mret: pc <= csr_mepc;
-       default: pc <= pc + 4;
-     endcase // case (1)
-
+   else if(pc_en) begin 
+      (* parallel_case *)
+      case(1)
+	is_beq : pc <=  eq ? pc + btype_imm : pc + 4;
+	is_bne : pc <= !eq ? pc + btype_imm : pc + 4;
+	is_blt : pc <=  lt ? pc + btype_imm : pc + 4;
+	is_bge : pc <=  ge ? pc + btype_imm : pc + 4;
+	is_bltu: pc <= ltu ? pc + btype_imm : pc + 4;
+	is_bgeu: pc <= geu ? pc + btype_imm : pc + 4;
+	is_jal : pc <= pc + jtype_imm;
+	is_jalr: pc <= rf_rd1 + itype_imm;
+	is_mret: pc <= csr_mepc;
+	default: pc <= pc + 4;
+      endcase 
+   end else
+     if(status == stat_intr) pc <= {csr_mtvec[31:2], 2'b00};
+   
    //status
    always@(posedge clk)
      if(rst) status <= 0;
@@ -298,7 +311,8 @@ module rv32_cpu
 	 stat_if: if(req_ack) status <= stat_ex;
 	 stat_ex: status <= (is_load || is_store) ? stat_ma : stat_wb;
 	 stat_ma: if(req_ack) status <= stat_wb; 
-	 stat_wb: status <= stat_if;
+	 stat_wb: status <= irq_pending ? stat_intr : stat_if;
+	 stat_intr: status <= stat_if;
 	 default: status <= 0;
        endcase // case (status)
    
