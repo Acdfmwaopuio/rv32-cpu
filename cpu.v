@@ -1,12 +1,12 @@
 module rv32_cpu
   (
-   input	 clk,rst,
+   input	     clk,rst,
 
-   input [31:0]	 req_rdata,
+   input [31:0]	     req_rdata,
    output reg [31:0] req_addr, req_wdata,
-   output reg [3:0]	 req_bt_en,
-   output	 req_valid,
-   input	 req_ack
+   output reg [3:0]  req_bt_en,
+   output	     req_valid,
+   input	     req_ack
    );
        
    reg [2:0] status;
@@ -81,8 +81,16 @@ module rv32_cpu
 	is_bgeu = is_btype && funct3 == 7'h07,
 	//jal 不需要重复定义
 	//jalr
-	is_jalr = _is_jalr && funct3 == 7'h00
+	is_jalr = _is_jalr && funct3 == 7'h00,
 	//lui auipc不需要重复定义
+	//csr
+	is_csrrw  = is_sys && funct3 == 3'd1,
+	is_csrrs  = is_sys && funct3 == 3'd2,
+	is_csrrc  = is_sys && funct3 == 3'd3,
+	is_csrrwi = is_sys && funct3 == 3'd5,
+	is_csrrsi = is_sys && funct3 == 3'd6,
+	is_csrrci = is_sys && funct3 == 3'd7,
+	is_csr    = is_csrrw | is_csrrs | is_csrrc | is_csrrwi | is_csrrsi | is_csrrci
 	;
 
    
@@ -102,21 +110,51 @@ module rv32_cpu
    //exec
    //regf
    wire rf_we = status == stat_wb && (rd != 0) && 
-	(is_itype || is_rtype || is_load || 
+	(is_itype || is_rtype || is_load || is_csr ||
 	 is_jal || is_jalr || is_lui || is_auipc);
    reg [31:0] rf_wd, rf_rd1, rf_rd2;
    wire [4:0] rf_wa = rd, rf_ra1 = rs1, rf_ra2 = rs2;
    reg [31:0] regf [1:31];
    integer    rf_idx;
-   initial 
+   initial begin
      for(rf_idx = 1; rf_idx <= 31; rf_idx = rf_idx + 1)
        regf[rf_idx] <= 0;
-   
+      {rf_rd1, rf_rd2} <= 0;
+   end
    always@(posedge clk) if(rf_we) regf[rf_wa] <= rf_wd;
    always@(posedge clk) begin
-      rf_rd1 <= rf_ra1 == 0 ? 0 : regf[rf_ra1];
-      rf_rd2 <= rf_ra2 == 0 ? 0 : regf[rf_ra2];
+      rf_rd1 <= rf_ra1 == 0 || rst ? 0 : regf[rf_ra1];
+      rf_rd2 <= rf_ra2 == 0 || rst ? 0 : regf[rf_ra2];
    end
+   //csr regf
+   wire csr_we = status == stat_wb && is_csr;
+   reg [31:0] csr_rdata, csr_wdata,
+	      csr_mtvec, csr_mepc, csr_mcause, csr_mstatus;
+   initial {csr_rdata, csr_mtvec, csr_mepc, csr_mcause, csr_mstatus} <= 0;
+   always@(posedge clk) begin
+      if(rst) {csr_rdata, csr_mtvec, csr_mepc, csr_mcause, csr_mstatus} <= 0;
+      else
+	case (csr_addr)
+	  12'h300: begin
+	     csr_rdata <= csr_mstatus;
+	     if(csr_we) csr_mstatus <= csr_wdata;
+	  end
+	  12'h305: begin
+	     csr_rdata <= csr_mtvec;
+	     if(csr_we) csr_mtvec <= csr_wdata;
+	  end
+	  12'h341: begin
+	     csr_rdata <= csr_mepc;
+	     if(csr_we) csr_mepc <= csr_wdata;
+	  end
+	  12'h342: begin
+	     csr_rdata <= csr_mcause;
+	     if(csr_we) csr_mcause <= csr_wdata;
+	  end
+	  default: csr_rdata <= 0;
+	endcase // case (csr_addr)
+   end
+   
    //alu
    reg [31:0] alu_res;
    always@(*)
@@ -211,10 +249,22 @@ module rv32_cpu
        is_jal, is_jalr: rf_wd = pc + 4;
        is_lui:   rf_wd = utype_imm;
        is_auipc: rf_wd = pc + utype_imm;
+       is_csr: rf_wd = csr_rdata;
        
        default:  rf_wd = 0;
      endcase // case (1)
-
+   
+   wire [31:0] csr_wd = (is_csrrwi || is_csrrsi || is_csrrci)
+               ? {27'b0, ztype_imm} : rf_rd1;
+   always@(*)
+     (* parallel_case *)
+     case(1)
+       is_csrrw || is_csrrwi: csr_wdata = csr_wd;
+       is_csrrs || is_csrrsi: csr_wdata = (csr_wd == 0) ? csr_rdata : (csr_rdata |  csr_wd);
+       is_csrrc || is_csrrci: csr_wdata = (csr_wd == 0) ? csr_rdata : (csr_rdata & ~csr_wd);
+       default: csr_wdata = 0;
+     endcase
+                       
    //pc wb
    always@(posedge clk)if(rst) pc <= 0;
    else if(pc_en)       
