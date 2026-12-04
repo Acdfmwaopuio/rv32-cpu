@@ -40,7 +40,7 @@ module tb;
      .req_ack(ack),
      .req_rdata(rdata));
 
-  // 上电内容：nop 填充 + 程序 hex（层次化写入虚拟 SRAM，见 ../../device/sram/）
+  // 上电内容：nop 填充 + 程序 hex（层次化写入虚拟 SRAM，见 device/sram/）
   integer i;
   initial begin
     for (i = 0; i < 16384; i = i + 1) u_sram.core.mem[i] = 32'h00000013;

@@ -1,22 +1,22 @@
 // store-tb.v — store 指令测试平台（配合 store.S；判定约定见 store.S 头部）
 //
-// 生成 hex（在 test/store/ 目录下执行，gcc 工具链，勿手编指令；store.hex 属生成产物不入库）:
+// 生成 hex（仓库根目录执行，gcc 工具链，勿手编指令；store.hex 属生成产物不入库）:
 //   riscv64-unknown-elf-gcc -march=rv32i -mabi=ilp32 -mno-relax -nostdlib -nostartfiles -static \
-//     -Wl,-Ttext=0x0,-e,_start,--build-id=none,--no-relax -o /tmp/store.elf store.S
-//   riscv64-unknown-elf-objcopy -O binary /tmp/store.elf /tmp/store.bin
+//     -Wl,-Ttext=0x0,-e,_start,--build-id=none,--no-relax -o build/store.elf test/store/store.S
+//   riscv64-unknown-elf-objcopy -O binary build/store.elf build/store.bin
 //   python3 -c "
 //     import struct
-//     d = open('/tmp/store.bin','rb').read()
+//     d = open('build/store.bin','rb').read()
 //     w = list(struct.unpack('<%dI' % (len(d)//4), d))
 //     w += [0x00000013] * (256 - len(w))
-//     open('store.hex','w').write('\n'.join('%08x' % x for x in w) + '\n)"
+//     open('build/store.hex','w').write('\n'.join('%08x' % x for x in w) + '\n)"
 //   ⚠ -mno-relax / --no-relax 必加（原因见 ../utype/NOTES.md）
 //
-// 运行（在 test/store/ 目录下，$readmemh 相对的是进程 cwd）:
-//   iverilog -g2012 -o ../../build/store.vvp store-tb.v ../../cpu.v ../../device/sram/sram_core.v ../../device/sram/sram.v
-//   vvp ../../build/store.vvp            # 程序大小变化时用 +end=<字节数> 覆盖
+// 运行（仓库根目录，$readmemh 相对 cwd）:
+//   iverilog -g2012 -o build/store.vvp test/store/store-tb.v cpu.v device/sram/sram_core.v device/sram/sram.v
+//   vvp build/store.vvp            # 程序大小变化时用 +end=<字节数> 覆盖
 //
-// 内存 = ../../device/sram/ 的虚拟 SRAM：写选通 valid && ack && bt_en!=0，
+// 内存 = device/sram/ 的虚拟 SRAM：写选通 valid && ack && bt_en!=0，
 // 按 bt_en 字节道合并写入——写逻辑在 SRAM 模型内（bt_en 由 CPU 在 ma 级给出，非 ma 周期恒 0）
 //
 // 用例: case0 sw roundtrip / case1 sw 非零偏移 / case2-3 sb lane0/3
@@ -40,11 +40,11 @@ module tb;
      .req_ack(ack),
      .req_rdata(rdata));
 
-  // 上电内容：nop 填充 + 程序 hex（层次化写入虚拟 SRAM，见 ../../device/sram/）
+  // 上电内容：nop 填充 + 程序 hex（层次化写入虚拟 SRAM，见 device/sram/）
   integer i;
   initial begin
     for (i = 0; i < 16384; i = i + 1) u_sram.core.mem[i] = 32'h00000013; // nop 填充
-    $readmemh("store.hex", u_sram.core.mem, 0, 255);
+    $readmemh("build/store.hex", u_sram.core.mem, 0, 255);
   end
 
   integer prog_bytes = 0;

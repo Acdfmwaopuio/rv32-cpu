@@ -1,19 +1,19 @@
 // jump-tb.v — JAL/JALR 指令测试平台（配合 jump.S；判定约定见 jump.S 头部）
 //
-// 生成 hex（在 test/ 目录下执行，gcc 工具链，勿手编指令；jump.hex 属生成产物不入库）:
+// 生成 hex（仓库根目录执行，gcc 工具链，勿手编指令；jump.hex 属生成产物不入库）:
 //   riscv64-unknown-elf-gcc -march=rv32i -mabi=ilp32 -mno-relax -nostdlib -nostartfiles -static \
-//     -Wl,-Ttext=0x0,-e,_start,--build-id=none,--no-relax -o /tmp/jump.elf jump.S
-//   riscv64-unknown-elf-objcopy -O binary /tmp/jump.elf /tmp/jump.bin
+//     -Wl,-Ttext=0x0,-e,_start,--build-id=none,--no-relax -o build/jump.elf test/jump/jump.S
+//   riscv64-unknown-elf-objcopy -O binary build/jump.elf build/jump.bin
 //   python3 -c "
 //     import struct
-//     d = open('/tmp/jump.bin','rb').read()
+//     d = open('build/jump.bin','rb').read()
 //     w = list(struct.unpack('<%dI' % (len(d)//4), d))
 //     w += [0x00000013] * (512 - len(w))
-//     open('jump.hex','w').write('\n'.join('%08x' % x for x in w) + '\n)"
+//     open('build/jump.hex','w').write('\n'.join('%08x' % x for x in w) + '\n)"
 //
-// 运行（在 test/ 目录下，$readmemh 相对的是进程 cwd）:
-//   iverilog -g2012 -o ../../build/jump.vvp jump-tb.v ../../cpu.v ../../device/sram/sram_core.v ../../device/sram/sram.v
-//   vvp ../../build/jump.vvp            # 程序大小变化时用 +end=<字节数> 覆盖
+// 运行（仓库根目录，$readmemh 相对 cwd）:
+//   iverilog -g2012 -o build/jump.vvp test/jump/jump-tb.v cpu.v device/sram/sram_core.v device/sram/sram.v
+//   vvp build/jump.vvp            # 程序大小变化时用 +end=<字节数> 覆盖
 //
 // 用例: case0 jal前跳 / case1 jal链接值 / case2 jal后跳 / case3 jalr 0(x1)
 //       case4 jalr 非零偏移 / case5 jalr链接值 / case6 call+ret 集成 / case7 长跳+408B
@@ -34,11 +34,11 @@ module tb;
      .req_ack(ack),
      .req_rdata(rdata));
 
-  // 上电内容：nop 填充 + 程序 hex（层次化写入虚拟 SRAM，见 ../../device/sram/）
+  // 上电内容：nop 填充 + 程序 hex（层次化写入虚拟 SRAM，见 device/sram/）
   integer i;
   initial begin
     for (i = 0; i < 16384; i = i + 1) u_sram.core.mem[i] = 32'h00000013; // nop 填充
-    $readmemh("jump.hex", u_sram.core.mem, 0, 511);
+    $readmemh("build/jump.hex", u_sram.core.mem, 0, 511);
   end
 
   integer prog_bytes = 0;

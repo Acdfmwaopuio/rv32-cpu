@@ -1,20 +1,20 @@
 // load-tb.v — load 指令测试平台（配合 load.S；判定约定见 load.S 头部）
 //
-// 生成 hex（在 test/load/ 目录下执行，gcc 工具链，勿手编指令；load.hex 属生成产物不入库）:
+// 生成 hex（仓库根目录执行，gcc 工具链，勿手编指令；load.hex 属生成产物不入库）:
 //   riscv64-unknown-elf-gcc -march=rv32i -mabi=ilp32 -mno-relax -nostdlib -nostartfiles -static \
-//     -Wl,-Ttext=0x0,-e,_start,--build-id=none,--no-relax -o /tmp/load.elf load.S
-//   riscv64-unknown-elf-objcopy -O binary /tmp/load.elf /tmp/load.bin
+//     -Wl,-Ttext=0x0,-e,_start,--build-id=none,--no-relax -o build/load.elf test/load/load.S
+//   riscv64-unknown-elf-objcopy -O binary build/load.elf build/load.bin
 //   python3 -c "
 //     import struct
-//     d = open('/tmp/load.bin','rb').read()
+//     d = open('build/load.bin','rb').read()
 //     w = list(struct.unpack('<%dI' % (len(d)//4), d))
 //     w += [0x00000013] * (256 - len(w))
-//     open('load.hex','w').write('\n'.join('%08x' % x for x in w) + '\n)"
+//     open('build/load.hex','w').write('\n'.join('%08x' % x for x in w) + '\n)"
 //   ⚠ -mno-relax / --no-relax 必加（原因见 ../utype/NOTES.md）
 //
-// 运行（在 test/load/ 目录下，$readmemh 相对的是进程 cwd）:
-//   iverilog -g2012 -o ../../build/load.vvp load-tb.v ../../cpu.v ../../device/sram/sram_core.v ../../device/sram/sram.v
-//   vvp ../../build/load.vvp            # 程序大小变化时用 +end=<字节数> 覆盖
+// 运行（仓库根目录，$readmemh 相对 cwd）:
+//   iverilog -g2012 -o build/load.vvp test/load/load-tb.v cpu.v device/sram/sram_core.v device/sram/sram.v
+//   vvp build/load.vvp            # 程序大小变化时用 +end=<字节数> 覆盖
 //
 // 用例: case0 lw / case1-4 lb 四条字节道 / case5-6 lbu 零扩展
 //       case7-8 lh 正负半字 / case9 lhu（期望值独立构造，数据段仅一个字 0x80017FFF）
@@ -35,11 +35,11 @@ module tb;
      .req_ack(ack),
      .req_rdata(rdata));
 
-  // 上电内容：nop 填充 + 程序 hex（层次化写入虚拟 SRAM，见 ../../device/sram/）
+  // 上电内容：nop 填充 + 程序 hex（层次化写入虚拟 SRAM，见 device/sram/）
   integer i;
   initial begin
     for (i = 0; i < 16384; i = i + 1) u_sram.core.mem[i] = 32'h00000013; // nop 填充
-    $readmemh("load.hex", u_sram.core.mem, 0, 255);
+    $readmemh("build/load.hex", u_sram.core.mem, 0, 255);
   end
 
   integer prog_bytes = 0;

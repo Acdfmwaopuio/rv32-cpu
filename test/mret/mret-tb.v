@@ -1,19 +1,19 @@
 // mret-tb.v — mret 指令测试平台（配合 mret.S；判定约定见 mret.S 头部）
 //
-// 生成 hex（在 test/mret/ 目录下执行，gcc 工具链，勿手编指令；mret.hex 属生成产物不入库）:
+// 生成 hex（仓库根目录执行，gcc 工具链，勿手编指令；mret.hex 属生成产物不入库）:
 //   riscv64-unknown-elf-gcc -march=rv32i_zicsr -mabi=ilp32 -mno-relax -nostdlib -nostartfiles -static \
-//     -Wl,-Ttext=0x0,-e,_start,--build-id=none,--no-relax -o /tmp/mret.elf mret.S
-//   riscv64-unknown-elf-objcopy -O binary /tmp/mret.elf /tmp/mret.bin
+//     -Wl,-Ttext=0x0,-e,_start,--build-id=none,--no-relax -o build/mret.elf test/mret/mret.S
+//   riscv64-unknown-elf-objcopy -O binary build/mret.elf build/mret.bin
 //   python3 -c "
 //     import struct
-//     d = open('/tmp/mret.bin','rb').read()
+//     d = open('build/mret.bin','rb').read()
 //     w = list(struct.unpack('<%dI' % (len(d)//4), d))
 //     w += [0x00000013] * (256 - len(w))
-//     open('mret.hex','w').write('\n'.join('%08x' % x for x in w) + '\n)"
+//     open('build/mret.hex','w').write('\n'.join('%08x' % x for x in w) + '\n)"
 //
-// 运行（在 test/mret/ 目录下，$readmemh 相对的是进程 cwd）:
-//   iverilog -g2012 -o ../../build/mret.vvp mret-tb.v ../../cpu.v ../../device/sram/sram_core.v ../../device/sram/sram.v
-//   vvp ../../build/mret.vvp            # 程序大小变化时用 +end=<字节数> 覆盖（本程序 476 字节）
+// 运行（仓库根目录，$readmemh 相对 cwd）:
+//   iverilog -g2012 -o build/mret.vvp test/mret/mret-tb.v cpu.v device/sram/sram_core.v device/sram/sram.v
+//   vvp build/mret.vvp            # 程序大小变化时用 +end=<字节数> 覆盖（本程序 476 字节）
 //
 // 用例: case0 mret基本跳转(pc←mepc) / case1 出栈·旧MPIE=0(MIE←0,MPIE←1,闸门)
 //       case2 出栈·旧MPIE=1(MIE←1) / case3 链式mret / case4 funct12=0x302 CSR不误触(需is_mret闸)
@@ -38,11 +38,11 @@ module tb;
      .req_ack(ack),
      .req_rdata(rdata));
 
-  // 上电内容：nop 填充 + 程序 hex（层次化写入虚拟 SRAM，见 ../../device/sram/）
+  // 上电内容：nop 填充 + 程序 hex（层次化写入虚拟 SRAM，见 device/sram/）
   integer i;
   initial begin
     for (i = 0; i < 16384; i = i + 1) u_sram.core.mem[i] = 32'h00000013; // nop 填充
-    $readmemh("mret.hex", u_sram.core.mem, 0, 255);
+    $readmemh("build/mret.hex", u_sram.core.mem, 0, 255);
   end
 
   integer prog_bytes = 0;

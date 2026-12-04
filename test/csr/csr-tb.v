@@ -1,20 +1,20 @@
 // csr-tb.v — Zicsr 指令测试平台（配合 csr.S；判定约定见 csr.S 头部）
 //
-// 生成 hex（在 test/csr/ 目录下执行，gcc 工具链，勿手编指令；csr.hex 属生成产物不入库）:
+// 生成 hex（仓库根目录执行，gcc 工具链，勿手编指令；csr.hex 属生成产物不入库）:
 //   ⚠ -march 必须带 _zicsr：新 binutils 把 CSR 指令拆成了独立子扩展
 //   riscv64-unknown-elf-gcc -march=rv32i_zicsr -mabi=ilp32 -mno-relax -nostdlib -nostartfiles -static \
-//     -Wl,-Ttext=0x0,-e,_start,--build-id=none,--no-relax -o /tmp/csr.elf csr.S
-//   riscv64-unknown-elf-objcopy -O binary /tmp/csr.elf /tmp/csr.bin
+//     -Wl,-Ttext=0x0,-e,_start,--build-id=none,--no-relax -o build/csr.elf test/csr/csr.S
+//   riscv64-unknown-elf-objcopy -O binary build/csr.elf build/csr.bin
 //   python3 -c "
 //     import struct
-//     d = open('/tmp/csr.bin','rb').read()
+//     d = open('build/csr.bin','rb').read()
 //     w = list(struct.unpack('<%dI' % (len(d)//4), d))
 //     w += [0x00000013] * (256 - len(w))
-//     open('csr.hex','w').write('\n'.join('%08x' % x for x in w) + '\n)"
+//     open('build/csr.hex','w').write('\n'.join('%08x' % x for x in w) + '\n)"
 //
-// 运行（在 test/csr/ 目录下，$readmemh 相对的是进程 cwd）:
-//   iverilog -g2012 -o ../../build/csr.vvp csr-tb.v ../../cpu.v ../../device/sram/sram_core.v ../../device/sram/sram.v
-//   vvp ../../build/csr.vvp            # 程序大小变化时用 +end=<字节数> 覆盖
+// 运行（仓库根目录，$readmemh 相对 cwd）:
+//   iverilog -g2012 -o build/csr.vvp test/csr/csr-tb.v cpu.v device/sram/sram_core.v device/sram/sram.v
+//   vvp build/csr.vvp            # 程序大小变化时用 +end=<字节数> 覆盖
 //
 // 用例: case0 csrrw+回读+旧值 / case1 rd旧值 / case2 csrrs / case3 csrrc
 //       case4 rs1=x0只读 / case5 csrrwi / case6 csrrsi / case7 csrrci
@@ -37,11 +37,11 @@ module tb;
      .req_ack(ack),
      .req_rdata(rdata));
 
-  // 上电内容：nop 填充 + 程序 hex（层次化写入虚拟 SRAM，见 ../../device/sram/）
+  // 上电内容：nop 填充 + 程序 hex（层次化写入虚拟 SRAM，见 device/sram/）
   integer i;
   initial begin
     for (i = 0; i < 16384; i = i + 1) u_sram.core.mem[i] = 32'h00000013; // nop 填充
-    $readmemh("csr.hex", u_sram.core.mem, 0, 255);
+    $readmemh("build/csr.hex", u_sram.core.mem, 0, 255);
   end
 
   integer prog_bytes = 0;

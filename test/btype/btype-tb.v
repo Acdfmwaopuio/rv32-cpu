@@ -1,14 +1,14 @@
 // btype-tb.v — B-type branch 指令测试平台（配合 btype.S / btype.hex）
 //
-// 生成 hex（在 test/ 目录下执行，gcc 工具链，勿手编指令）:
+// 生成 hex（仓库根目录执行，gcc 工具链，勿手编指令）:
 //   riscv64-unknown-elf-gcc -march=rv32i -mabi=ilp32 -mno-relax -nostdlib -nostartfiles -static \
-//     -Wl,-Ttext=0x0,-e,_start,--build-id=none,--no-relax -o /tmp/btype.elf btype.S
-//   riscv64-unknown-elf-objcopy -O binary /tmp/btype.elf /tmp/btype.bin
-//   python3 -c "import struct;d=open('/tmp/btype.bin','rb').read();w=list(struct.unpack('<%dI'%(len(d)//4),d));w+=[0x13]*(256-len(w)) if False else [0x00000013]*(256-len(w));open('btype.hex','w').write('\n'.join('%08x'%x for x in w))"
+//     -Wl,-Ttext=0x0,-e,_start,--build-id=none,--no-relax -o build/btype.elf test/btype/btype.S
+//   riscv64-unknown-elf-objcopy -O binary build/btype.elf build/btype.bin
+//   python3 -c "import struct;d=open('build/btype.bin','rb').read();w=list(struct.unpack('<%dI'%(len(d)//4),d));w+=[0x13]*(256-len(w)) if False else [0x00000013]*(256-len(w));open('build/btype.hex','w').write('\n'.join('%08x'%x for x in w))"
 //
-// 运行（在 test/ 目录下，$readmemh 相对的是进程 cwd）:
-//   iverilog -g2012 -o ../../build/btype.vvp btype-tb.v ../../cpu.v ../../device/sram/sram_core.v ../../device/sram/sram.v
-//   vvp ../../build/btype.vvp            # 程序大小变化时用 +end=<字节数> 覆盖
+// 运行（仓库根目录，$readmemh 相对 cwd）:
+//   iverilog -g2012 -o build/btype.vvp test/btype/btype-tb.v cpu.v device/sram/sram_core.v device/sram/sram.v
+//   vvp build/btype.vvp            # 程序大小变化时用 +end=<字节数> 覆盖
 //
 // 判定约定（btype.S）:
 //   x8..x19 = case0..11 的 fail 标志(=1 即该用例失败, 从未写=通过)
@@ -31,11 +31,11 @@ module tb;
      .req_ack(ack),
      .req_rdata(rdata));
 
-  // 上电内容：nop 填充 + 程序 hex（层次化写入虚拟 SRAM，见 ../../device/sram/）
+  // 上电内容：nop 填充 + 程序 hex（层次化写入虚拟 SRAM，见 device/sram/）
   integer i;
   initial begin
     for (i = 0; i < 16384; i = i + 1) u_sram.core.mem[i] = 32'h00000013; // nop 填充
-    $readmemh("btype.hex", u_sram.core.mem, 0, 255);
+    $readmemh("build/btype.hex", u_sram.core.mem, 0, 255);
   end
 
   integer prog_bytes = 0;
