@@ -1,6 +1,7 @@
 module rv32_cpu
   (
    input	     clk,rst,
+		     irq,
 
    input [31:0]	     req_rdata,
    output reg [31:0] req_addr, req_wdata,
@@ -31,7 +32,7 @@ module rv32_cpu
 	       utype_imm = {ir[31:12], 12'b0},
 	       jtype_imm = $signed({ir[31], ir[19:12], ir[20], ir[30:21], 1'b0}),
 	       ztype_imm = ir[19:15];
-   wire [11:0] csr_addr = ir[31:20];
+   wire [11:0] csr_addr = ir[31:20], funct12 = ir[31:20];
 
    //大类解码
    wire is_rtype = opcode == 7'b0110011, is_itype = opcode == 7'b0010011,
@@ -90,7 +91,9 @@ module rv32_cpu
 	is_csrrwi = is_sys && funct3 == 3'd5,
 	is_csrrsi = is_sys && funct3 == 3'd6,
 	is_csrrci = is_sys && funct3 == 3'd7,
-	is_csr    = is_csrrw | is_csrrs | is_csrrc | is_csrrwi | is_csrrsi | is_csrrci
+	is_csr    = is_csrrw | is_csrrs | is_csrrc | is_csrrwi | is_csrrsi | is_csrrci,
+	//machine
+	is_mret = is_sys && funct3 == 3'd0 && funct12 == 12'h302
 	;
 
    
@@ -131,13 +134,18 @@ module rv32_cpu
    reg [31:0] csr_rdata, csr_wdata,
 	      csr_mtvec, csr_mepc, csr_mcause, csr_mstatus;
    initial {csr_rdata, csr_mtvec, csr_mepc, csr_mcause, csr_mstatus} <= 0;
-   always@(posedge clk) begin
+   always@(posedge clk) begin //to reduce comb path len
       if(rst) {csr_rdata, csr_mtvec, csr_mepc, csr_mcause, csr_mstatus} <= 0;
       else
 	case (csr_addr)
 	  12'h300: begin
 	     csr_rdata <= csr_mstatus;
 	     if(csr_we) csr_mstatus <= csr_wdata;
+	  end
+	  12'h302:begin
+	     if(status == stat_wb && is_mret) 
+	       csr_mstatus <= {csr_mstatus[31:8], 1'b1, csr_mstatus[6:4],
+			       csr_mstatus[7], csr_mstatus[2:0]};
 	  end
 	  12'h305: begin
 	     csr_rdata <= csr_mtvec;
@@ -278,6 +286,7 @@ module rv32_cpu
        is_bgeu: pc <= geu ? pc + btype_imm : pc + 4;
        is_jal : pc <= pc + jtype_imm;
        is_jalr: pc <= rf_rd1 + itype_imm;
+       is_mret: pc <= csr_mepc;
        default: pc <= pc + 4;
      endcase // case (1)
 
