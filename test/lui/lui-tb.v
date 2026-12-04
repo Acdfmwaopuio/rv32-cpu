@@ -1,5 +1,3 @@
-// lui-tb.v — LUI/AUIPC 指令测试平台（配合 lui.S；判定约定见 lui.S 头部）
-//
 // 生成 hex（在 test/lui/ 目录下执行，gcc 工具链，勿手编指令；lui.hex 属生成产物不入库）:
 //   riscv64-unknown-elf-gcc -march=rv32i -mabi=ilp32 -mno-relax -nostdlib -nostartfiles -static \
 //     -Wl,-Ttext=0x0,-e,_start,--build-id=none,--no-relax -o /tmp/lui.elf lui.S
@@ -71,7 +69,7 @@ module tb;
 
   task report;
     begin
-      $display("\n======== JAL/JALR 测试结果（%0s）========", reason);
+      $display("\n======== LUI/AUIPC 测试结果（%0s）========", reason);
       $display("total fetches = %0d, final pc = %0d", nfetch, addr);
       $display("---- 各用例（fail 标志 = 1 即失败）----");
       if (dut.regf[8]  === 32'h1) begin $display("case00 lui 0x123   -> FAIL: x5 != 0x00123000"); f=f+1; end
