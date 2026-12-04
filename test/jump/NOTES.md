@@ -1,4 +1,4 @@
-# jal 测试笔记
+# jump 测试笔记
 
 JAL/JALR 指令测试。8 个用例：前跳/后跳/长跳（+408B）、链接值回写、
 jalr 基址与非零 I 型偏移、call/ret 集成。
@@ -28,4 +28,4 @@ pc = 76 + 0x8000 = 0x804C，程序飞出（tb 的 +end 检查正好抓到 final 
 - case3 `jalr x0,0(x1)` 偏移为 0，j型/itype 解码恰好都是 0——**碰巧通过**，
   真正暴露 bug 的是 case4 的非零偏移。设计用例时刻意放了一个非零偏移。
 - 链接值校验用 `addi xN, x0, %lo(标签)` 物化期望地址（链接基址 0、小地址）。
-  注意 gas 的 `li` 不吃符号，必须走 %lo 重定位——并且要配 -mno-relax（见 ../lui/NOTES.md）。
+  注意 gas 的 `li` 不吃符号，必须走 %lo 重定位——并且要配 -mno-relax（见 ../utype/NOTES.md）。

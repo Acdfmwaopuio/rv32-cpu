@@ -1,4 +1,4 @@
-# jal.S — rv32-cpu JAL/JALR 指令测试
+# jump.S — rv32-cpu JAL/JALR 指令测试
 # 裸机、纯寄存器。约定：
 #   x8..x15 = case0..7 的 fail 标志（=1 失败；从未写/被清 0 = 通过）
 #   地址常量用 addi + %lo(标签) 取：li 不吃符号，lui/auipc 本 CPU 未实现；链接基址 0，小地址 %lo 即绝对值

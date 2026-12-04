@@ -1,4 +1,4 @@
-# lui.S — rv32-cpu LUI/AUIPC 指令测试
+# utype.S — rv32-cpu LUI/AUIPC 指令测试
 # 裸机、纯寄存器。约定：
 #   x8..x16 = case0..8 的 fail 标志（=1 失败；从未写 = 通过）
 #   x20     = 9（用例总数 marker，最后写入）

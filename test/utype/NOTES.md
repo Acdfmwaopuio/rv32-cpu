@@ -1,4 +1,4 @@
-# lui 测试笔记
+# utype 测试笔记
 
 LUI/AUIPC 指令测试。9 个用例：lui 基本值/高位/全一、rd=x0 投毒、
 auipc 零/正/负偏移、lui 写后读、auipc+addi 组合（la 风格）。

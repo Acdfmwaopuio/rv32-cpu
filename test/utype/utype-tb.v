@@ -1,19 +1,19 @@
-// 生成 hex（在 test/lui/ 目录下执行，gcc 工具链，勿手编指令；lui.hex 属生成产物不入库）:
+// 生成 hex（在 test/utype/ 目录下执行，gcc 工具链，勿手编指令；utype.hex 属生成产物不入库）:
 //   riscv64-unknown-elf-gcc -march=rv32i -mabi=ilp32 -mno-relax -nostdlib -nostartfiles -static \
-//     -Wl,-Ttext=0x0,-e,_start,--build-id=none,--no-relax -o /tmp/lui.elf lui.S
-//   riscv64-unknown-elf-objcopy -O binary /tmp/lui.elf /tmp/lui.bin
+//     -Wl,-Ttext=0x0,-e,_start,--build-id=none,--no-relax -o /tmp/utype.elf utype.S
+//   riscv64-unknown-elf-objcopy -O binary /tmp/utype.elf /tmp/utype.bin
 //   python3 -c "
 //     import struct
-//     d = open('/tmp/lui.bin','rb').read()
+//     d = open('/tmp/utype.bin','rb').read()
 //     w = list(struct.unpack('<%dI' % (len(d)//4), d))
 //     w += [0x00000013] * (256 - len(w))
-//     open('lui.hex','w').write('\n'.join('%08x' % x for x in w) + '\n)"
+//     open('utype.hex','w').write('\n'.join('%08x' % x for x in w) + '\n)"
 //   ⚠ -mno-relax / --no-relax 必加：linker relaxation 会把 addi rd,rs1,%lo(sym) 的 rs1
 //     改写成 x0（本测试 case8 踩过，详见 NOTES.md）
 //
-// 运行（在 test/lui/ 目录下，$readmemh 相对的是进程 cwd）:
-//   iverilog -g2012 -o ../../build/lui.vvp lui-tb.v ../../cpu.v
-//   vvp ../../build/lui.vvp            # 程序大小变化时用 +end=<字节数> 覆盖
+// 运行（在 test/utype/ 目录下，$readmemh 相对的是进程 cwd）:
+//   iverilog -g2012 -o ../../build/utype.vvp utype-tb.v ../../cpu.v ../../device/sram/sram_core.v ../../device/sram/sram.v
+//   vvp ../../build/utype.vvp            # 程序大小变化时用 +end=<字节数> 覆盖
 //
 // 用例: case0 lui基本值 / case1 高位 / case2 全一 / case3 rd=x0投毒
 //       case4 auipc+0 / case5 auipc+0x1000 / case6 auipc-0x1000
@@ -23,15 +23,23 @@ module tb;
   reg clk = 1'b0, rst = 1'b1;
   wire [31:0] addr, wdata;
   wire [3:0]  bt_en;
-  wire        valid;
-  reg         ack = 1'b0;
+  wire        valid, ack;
 
-  localparam MEMW = 256;
-  reg [31:0] mem [0:MEMW-1];
+  wire [31:0] rdata;
+  sram u_sram
+    (.clk(clk),
+     .req_valid(valid),
+     .req_addr(addr),
+     .req_wdata(wdata),
+     .req_bt_en(bt_en),
+     .req_ack(ack),
+     .req_rdata(rdata));
+
+  // 上电内容：nop 填充 + 程序 hex（层次化写入虚拟 SRAM，见 ../../device/sram/）
   integer i;
   initial begin
-    for (i = 0; i < MEMW; i = i + 1) mem[i] = 32'h00000013; // nop 填充
-    $readmemh("lui.hex", mem);
+    for (i = 0; i < 16384; i = i + 1) u_sram.core.mem[i] = 32'h00000013; // nop 填充
+    $readmemh("utype.hex", u_sram.core.mem, 0, 255);
   end
 
   integer prog_bytes = 220;
@@ -46,18 +54,17 @@ module tb;
   rv32_cpu dut
     (.clk(clk), .rst(rst),
      .req_addr(addr),
-     .req_rdata(mem[addr[9:2]]),
+     .req_rdata(rdata),
      .req_wdata(wdata), .req_bt_en(bt_en),
      .req_valid(valid), .req_ack(ack));
 
-  always @(posedge clk) ack <= valid;
 
   always @(posedge clk)
     if (valid && ack) begin
       nfetch = nfetch + 1;
       if (ntrace < 400) begin
         ntrace = ntrace + 1;
-        $display("[t=%0t] fetch pc=%0d instr=%h", $time, addr, mem[addr[9:2]]);
+        $display("[t=%0t] fetch pc=%0d instr=%h", $time, addr, u_sram.core.mem[addr[15:2]]);
       end
       if (!end_seen && addr >= prog_bytes) begin
         end_seen = 1;

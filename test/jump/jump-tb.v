@@ -1,19 +1,19 @@
-// jal-tb.v — JAL/JALR 指令测试平台（配合 jal.S；判定约定见 jal.S 头部）
+// jump-tb.v — JAL/JALR 指令测试平台（配合 jump.S；判定约定见 jump.S 头部）
 //
-// 生成 hex（在 test/ 目录下执行，gcc 工具链，勿手编指令；jal.hex 属生成产物不入库）:
+// 生成 hex（在 test/ 目录下执行，gcc 工具链，勿手编指令；jump.hex 属生成产物不入库）:
 //   riscv64-unknown-elf-gcc -march=rv32i -mabi=ilp32 -mno-relax -nostdlib -nostartfiles -static \
-//     -Wl,-Ttext=0x0,-e,_start,--build-id=none,--no-relax -o /tmp/jal.elf jal.S
-//   riscv64-unknown-elf-objcopy -O binary /tmp/jal.elf /tmp/jal.bin
+//     -Wl,-Ttext=0x0,-e,_start,--build-id=none,--no-relax -o /tmp/jump.elf jump.S
+//   riscv64-unknown-elf-objcopy -O binary /tmp/jump.elf /tmp/jump.bin
 //   python3 -c "
 //     import struct
-//     d = open('/tmp/jal.bin','rb').read()
+//     d = open('/tmp/jump.bin','rb').read()
 //     w = list(struct.unpack('<%dI' % (len(d)//4), d))
 //     w += [0x00000013] * (512 - len(w))
-//     open('jal.hex','w').write('\n'.join('%08x' % x for x in w) + '\n)"
+//     open('jump.hex','w').write('\n'.join('%08x' % x for x in w) + '\n)"
 //
 // 运行（在 test/ 目录下，$readmemh 相对的是进程 cwd）:
-//   iverilog -g2012 -o ../../build/jal.vvp jal-tb.v ../../cpu.v
-//   vvp ../../build/jal.vvp            # 程序大小变化时用 +end=<字节数> 覆盖
+//   iverilog -g2012 -o ../../build/jump.vvp jump-tb.v ../../cpu.v ../../device/sram/sram_core.v ../../device/sram/sram.v
+//   vvp ../../build/jump.vvp            # 程序大小变化时用 +end=<字节数> 覆盖
 //
 // 用例: case0 jal前跳 / case1 jal链接值 / case2 jal后跳 / case3 jalr 0(x1)
 //       case4 jalr 非零偏移 / case5 jalr链接值 / case6 call+ret 集成 / case7 长跳+408B
@@ -22,15 +22,23 @@ module tb;
   reg clk = 1'b0, rst = 1'b1;
   wire [31:0] addr, wdata;
   wire [3:0]  bt_en;
-  wire        valid;
-  reg         ack = 1'b0;
+  wire        valid, ack;
 
-  localparam MEMW = 512;
-  reg [31:0] mem [0:MEMW-1];
+  wire [31:0] rdata;
+  sram u_sram
+    (.clk(clk),
+     .req_valid(valid),
+     .req_addr(addr),
+     .req_wdata(wdata),
+     .req_bt_en(bt_en),
+     .req_ack(ack),
+     .req_rdata(rdata));
+
+  // 上电内容：nop 填充 + 程序 hex（层次化写入虚拟 SRAM，见 ../../device/sram/）
   integer i;
   initial begin
-    for (i = 0; i < MEMW; i = i + 1) mem[i] = 32'h00000013; // nop 填充
-    $readmemh("jal.hex", mem);
+    for (i = 0; i < 16384; i = i + 1) u_sram.core.mem[i] = 32'h00000013; // nop 填充
+    $readmemh("jump.hex", u_sram.core.mem, 0, 511);
   end
 
   integer prog_bytes = 0;
@@ -45,18 +53,17 @@ module tb;
   rv32_cpu dut
     (.clk(clk), .rst(rst),
      .req_addr(addr),
-     .req_rdata(mem[addr[10:2]]),
+     .req_rdata(rdata),
      .req_wdata(wdata), .req_bt_en(bt_en),
      .req_valid(valid), .req_ack(ack));
 
-  always @(posedge clk) ack <= valid;
 
   always @(posedge clk)
     if (valid && ack) begin
       nfetch = nfetch + 1;
       if (ntrace < 400) begin
         ntrace = ntrace + 1;
-        $display("[t=%0t] fetch pc=%0d instr=%h", $time, addr, mem[addr[10:2]]);
+        $display("[t=%0t] fetch pc=%0d instr=%h", $time, addr, u_sram.core.mem[addr[15:2]]);
       end
       if (!end_seen && addr >= prog_bytes) begin
         end_seen = 1;
