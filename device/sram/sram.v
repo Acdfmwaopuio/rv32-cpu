@@ -1,7 +1,7 @@
 module sram #(
     parameter WORDS = 16 * 1024
 ) (
-    input           clk,
+    input           clk, rst,
     input           req_valid,
     input  [31:0]   req_addr,
     input  [31:0]   req_wdata,
@@ -21,8 +21,8 @@ module sram #(
       .rdata  (req_rdata)
    );
 
-   reg ack_r;
-   always @(posedge clk) ack_r <= req_valid;
+   reg ack_r = 0;
+   always @(posedge clk) ack_r <= rst ? 0 : req_valid;
    assign req_ack = ack_r;
 
 endmodule

@@ -73,3 +73,5 @@ $(HEX): $(BIN)
 clean:
 	rm -rf build
 	rm -f *.hex
+synth:
+	yosys cpu.v tops/blinky/soc.v device/sram/*.v
