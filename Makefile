@@ -48,7 +48,7 @@ ELF := build/$(NAME).elf
 BIN := build/$(NAME).bin
 
 .DEFAULT_GOAL := test
-.PHONY: test clean
+.PHONY: test clean synth
 
 test: $(if $(SRC),$(VVP) $(HEX))
 	@test -n "$(strip $(SRC))" || { echo "用法: make test src=test/<目录>/<名>-tb.v [EXTRA='+plusargs']"; exit 1; }
@@ -74,4 +74,4 @@ clean:
 	rm -rf build
 	rm -f *.hex
 synth:
-	yosys cpu.v tops/blinky/soc.v device/sram/*.v
+	yosys -s tops/blinky/syn.ys |tee build/blinky-syn.log
