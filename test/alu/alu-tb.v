@@ -31,7 +31,7 @@ module tb;
 
   wire [31:0] rdata;
   sram u_sram
-    (.clk(clk),
+    (.clk(clk), .rst(rst),
      .req_valid(valid),
      .req_addr(addr),
      .req_wdata(wdata),

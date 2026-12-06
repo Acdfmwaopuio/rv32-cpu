@@ -33,7 +33,7 @@ module tb;
   wire [31:0] rdata;
 
   sram u_sram
-    (.clk(clk), .req_valid(valid), .req_addr(addr), .req_wdata(wdata),
+    (.clk(clk), .rst(rst), .req_valid(valid), .req_addr(addr), .req_wdata(wdata),
      .req_bt_en(bt_en), .req_ack(ack), .req_rdata(rdata));
 
   // 上电内容：nop 填充 + 程序 hex（层次化写入虚拟 SRAM，见 device/sram/）
@@ -152,7 +152,11 @@ module tb;
       while (traps < 1 && n < 20000) begin @(posedge clk); n = n + 1; end
     irq <= 0;
     if (n >= 20000) begin $display("irq1: handler 未进入"); $finish; end
-    repeat (50) @(posedge clk);
+    // 等 mret 完成: MIE(bit3) 被 mret 从 MPIE 恢复为 1（不依赖固定拍数，
+    // gcc 版本/代码布局变化不影响——gx 落存到 mret 之间的镜像写拍数不定）
+    n = 0;
+    while (dut.csr_mstatus[3] !== 1'b1 && n < 2000) begin @(posedge clk); n = n + 1; end
+    if (n >= 2000) begin $display("irq1: mret 后 MIE 未恢复"); $finish; end
     after_ret_mstatus[1] = dut.csr_mstatus;
 
     // ---- 第 2 次 irq ----
@@ -164,7 +168,9 @@ module tb;
       while (traps < 2 && n < 20000) begin @(posedge clk); n = n + 1; end
     irq <= 0;
     if (n >= 20000) begin $display("irq2: handler 未再次进入"); $finish; end
-    repeat (50) @(posedge clk);
+    n = 0;
+    while (dut.csr_mstatus[3] !== 1'b1 && n < 2000) begin @(posedge clk); n = n + 1; end
+    if (n >= 2000) begin $display("irq2: mret 后 MIE 未恢复"); $finish; end
     after_ret_mstatus[2] = dut.csr_mstatus;
 
     report;
