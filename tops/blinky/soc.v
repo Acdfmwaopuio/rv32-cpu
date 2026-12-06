@@ -1,8 +1,9 @@
 module rv32_soc
-  ( clk, ex_rst, P0, P1 );
+  ( clk, ex_rst, P0, P1,leds );
    input clk, ex_rst;
    inout [7:0] P0, P1;
-
+   output [5:0]	leds;
+   
    reg [2:0]   por = 7;
    always@(posedge clk) if(por != 0)por = por - 1;
    wire rst = ex_rst || por > 0;
@@ -37,7 +38,7 @@ module rv32_soc
    
    wire sram_mem_sel;
    localparam sram_capacity = 16*1024;
-   sram  #(.WORDS(sram_capacity))
+   sram  #( .WORDS(sram_capacity), .INIT_HEX("build/blinky.hex") )
    sram_mem( .clk(clk), .rst(rst), 
 	     .req_addr(req_addr), .req_wdata(req_wdata), .req_bt_en(req_bt_en),
 	     .req_valid(sram_mem_sel && req_valid), 
@@ -66,7 +67,11 @@ module rv32_soc
 	 
 	 default:       {req_rdata, req_ack} <= 0; 
        endcase // case (1)
-      //to brake the double valid on one ack condiition
+      //ack 单拍化: 防旧响应被下一取指误食, 见 NOTES.md
       if({req_valid, req_ack} == 2'b01) req_ack <= 0;
-   end
+   end // always@ (posedge clk)
+
+   assign leds = P0[5:0];   // 低电平点亮, 见 NOTES.md
+   assign P1 = 8'b0;        // 占位, 见 NOTES.md
+   
 endmodule
