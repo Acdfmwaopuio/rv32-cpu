@@ -1,5 +1,6 @@
 module sram_core #(
-    parameter AW = 14
+    parameter AW = 14,
+    parameter INIT_HEX = ""        // 非空则上电 $readmemh 烧入；每个实例可单独指定
 ) (
     input           clk,
     input           cs,
@@ -11,6 +12,8 @@ module sram_core #(
 
    reg [31:0] mem [0:(1<<AW)-1];
    reg [31:0] q;
+
+   initial if (INIT_HEX != "") $readmemh(INIT_HEX, mem);
 
    always @(posedge clk) begin
       if (cs) begin

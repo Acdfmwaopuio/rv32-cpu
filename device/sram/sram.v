@@ -1,5 +1,6 @@
 module sram #(
-    parameter WORDS = 16 * 1024
+    parameter WORDS = 16 * 1024,
+    parameter INIT_HEX = ""        // 透传给 sram_core（"" = 不烧程序）
 ) (
     input           clk, rst,
     input           req_valid,
@@ -12,7 +13,7 @@ module sram #(
 
    localparam AW = $clog2(WORDS);
 
-   sram_core #(.AW(AW)) core (
+   sram_core #(.AW(AW), .INIT_HEX(INIT_HEX)) core (
       .clk    (clk),
       .cs     (req_valid),
       .addr   (req_addr[AW+1:2]),
