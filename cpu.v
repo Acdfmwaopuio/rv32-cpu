@@ -139,9 +139,8 @@ module rv32_cpu
       if(rst) {csr_rdata, csr_mtvec, csr_mepc, csr_mcause, csr_mstatus, csr_mie} <= 0;
       else if(status == stat_intr) begin
 	 csr_mepc    <= pc;	 
-	 csr_mcause  <= {1'b1, 31'd11};  
-	 csr_mstatus <= {csr_mstatus[31:8], csr_mstatus[3], csr_mstatus[6:4],
-	                 1'b0, csr_mstatus[2:0]};  
+	 csr_mcause  <= {1'b1, 31'd11};
+	 {csr_mstatus[7], csr_mstatus[3]} <= {csr_mstatus[3], 1'b0};
       end
       else
 	case (csr_addr)
@@ -149,11 +148,9 @@ module rv32_cpu
 	     csr_rdata <= csr_mstatus;
 	     if(csr_we) csr_mstatus <= csr_wdata;
 	  end
-	  12'h302:begin
-	     if(status == stat_wb && is_mret) 
-	       csr_mstatus <= {csr_mstatus[31:8], 1'b1, csr_mstatus[6:4],
-			       csr_mstatus[7], csr_mstatus[2:0]};
-	  end
+	  12'h302:
+	    if(status == stat_wb && is_mret)
+	      {csr_mstatus[7], csr_mstatus[3]} <= {1'b1, csr_mstatus[7]};
 	  12'h304: begin         
 	     csr_rdata <= csr_mie;
 	     if(csr_we) csr_mie <= csr_wdata;
