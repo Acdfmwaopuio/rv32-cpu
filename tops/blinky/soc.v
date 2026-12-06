@@ -4,7 +4,7 @@ module rv32_soc
    inout [7:0] P0, P1;
 
    reg [2:0]   por = 7;
-   always@(posedge clk) por = por - 1;
+   always@(posedge clk) if(por != 0)por = por - 1;
    wire rst = ex_rst || por > 0;
    
    //mosi
@@ -43,7 +43,7 @@ module rv32_soc
 	     .req_valid(sram_mem_sel && req_valid), 
 	     .req_ack(req_ack_ch[sram_mem_ch]), .req_rdata(req_rdata_ch[sram_mem_ch])
 	     );
-   assign sram_mem_sel = req_addr > 0 && req_addr < sram_capacity;
+   assign sram_mem_sel = req_addr >= 0 && req_addr < sram_capacity;
 
    wire p0_ctrl_sel;
    gpio_ctrl p0_ctrl( .clk(clk), .rst(rst), 
@@ -56,13 +56,17 @@ module rv32_soc
    assign req_rdata_ch[p0_ctrl_ch][31:8] = 0;
    
 `define assign_resp(ch) {req_rdata, req_ack} <= {req_rdata_ch[ch], req_ack_ch[ch]}
-   always@(posedge clk) //response decode
-     (* parallel_case *)
-     case(1)
-       sram_mem_sel:  `assign_resp(sram_mem_ch);
-       p0_ctrl_sel:   `assign_resp(p0_ctrl_ch);
-       
-       default:       {req_rdata, req_ack} <= 0; 
-     endcase // case (1)
-   
+   always@(posedge clk) begin//response decode
+     if(rst) {req_rdata, req_ack} <= 0; 
+     else
+       (* parallel_case *)
+       case(1)
+	 sram_mem_sel:  `assign_resp(sram_mem_ch);
+	 p0_ctrl_sel:   `assign_resp(p0_ctrl_ch);
+	 
+	 default:       {req_rdata, req_ack} <= 0; 
+       endcase // case (1)
+      //to brake the double valid on one ack condiition
+      if({req_valid, req_ack} == 2'b01) req_ack <= 0;
+   end
 endmodule
