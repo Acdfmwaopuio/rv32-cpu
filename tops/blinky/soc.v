@@ -9,18 +9,9 @@ module rv32_soc
    wire rst = ex_rst || por > 0;
    
    //mosi
-   wire	       req_valid_w;
-   wire [3:0]  req_bt_en_w;
-   wire [31:0] req_addr_w, req_wdata_w;
-   
-   reg	       req_valid;
-   reg [3:0]   req_bt_en;
-   reg [31:0]  req_addr, req_wdata;
-   
-`define mosi_signals {req_valid, req_bt_en, req_addr, req_wdata}
-   always@(posedge clk)
-     if(rst) `mosi_signals <= 0;
-     else `mosi_signals <= {req_valid_w, req_bt_en_w, req_addr_w, req_wdata_w};
+   wire	       req_valid;
+   wire [3:0]  req_bt_en;
+   wire [31:0] req_addr, req_wdata;
    
    //miso
    reg [31:0]  req_rdata;
@@ -29,8 +20,8 @@ module rv32_soc
    wire	       req_ack_ch[1:0];
    
    rv32_cpu cpu( .clk(clk), .rst(rst), .irq(1'b0),
-		 .req_addr(req_addr_w), .req_wdata(req_wdata_w), .req_bt_en(req_bt_en_w),
-		 .req_valid(req_valid_w), 
+		 .req_addr(req_addr), .req_wdata(req_wdata), .req_bt_en(req_bt_en),
+		 .req_valid(req_valid), 
 		 .req_ack(req_ack), .req_rdata(req_rdata) 
 		 );
 
@@ -53,7 +44,7 @@ module rv32_soc
 		      .req_ack(req_ack_ch[p0_ctrl_ch]), .req_rdata(req_rdata_ch[p0_ctrl_ch][7:0]),
 		      .pins(P0)
 		      );
-   assign p0_ctrl_sel = req_addr > sram_capacity && req_addr <= sram_capacity + 2;
+   assign p0_ctrl_sel = req_addr >= sram_capacity && req_addr < sram_capacity + 2;
    assign req_rdata_ch[p0_ctrl_ch][31:8] = 0;
    
 `define assign_resp(ch) {req_rdata, req_ack} <= {req_rdata_ch[ch], req_ack_ch[ch]}
@@ -65,7 +56,7 @@ module rv32_soc
 	 sram_mem_sel:  `assign_resp(sram_mem_ch);
 	 p0_ctrl_sel:   `assign_resp(p0_ctrl_ch);
 	 
-	 default:       {req_rdata, req_ack} <= 0; 
+	 default:       {req_rdata, req_ack} <= {32'h0, 1'b1}; //防止卡死在ma阶段 
        endcase // case (1)
       //ack 单拍化: 防旧响应被下一取指误食, 见 NOTES.md
       if({req_valid, req_ack} == 2'b01) req_ack <= 0;

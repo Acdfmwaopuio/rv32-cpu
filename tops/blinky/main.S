@@ -2,17 +2,17 @@
     .text
     .globl _start
 _start:
-    li   a0, 0x4002         # ODR
+    li   a0, 0x4000         # ODR
     li   a1, 0x55
     li   a2, 0xAA
 loop:
     sw   a1, 0(a0)
-    jal  ra, delay
+    call delay
     sw   a2, 0(a0)
-    jal  ra, delay
+    call delay
     j    loop
 
-delay:                      # 2.1M 次 ≈ 0.55s @27MHz, 短了会"恒亮看不见闪"
+delay:                      # 2.1M 次 ≈ 21M 拍 ≈ 0.78s @27MHz, 短了会"恒亮看不见闪"
     li   t0, 2100000
 1:  addi t0, t0, -1
     bnez t0, 1b
