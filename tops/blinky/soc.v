@@ -5,7 +5,8 @@ module rv32_soc
    output [5:0]	leds;
    
    reg [2:0]   por = 7;
-   always@(posedge clk) if(por != 0)por = por - 1;
+   always@(posedge clk) 
+     if(por != 0)por <= por - 1;
    wire rst = ex_rst || por > 0;
    
    //mosi
