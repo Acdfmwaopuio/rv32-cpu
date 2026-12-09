@@ -126,9 +126,9 @@ module rv32_cpu
       {rf_rd1, rf_rd2} <= 0;
    end
    always@(posedge clk) if(rf_we) regf[rf_wa] <= rf_wd;
-   always@(posedge clk) begin
-      rf_rd1 <= rf_ra1 == 0 || rst ? 0 : regf[rf_ra1];
-      rf_rd2 <= rf_ra2 == 0 || rst ? 0 : regf[rf_ra2];
+   always@(*) begin
+      rf_rd1 = rf_ra1 == 0 || rst ? 0 : regf[rf_ra1];
+      rf_rd2 = rf_ra2 == 0 || rst ? 0 : regf[rf_ra2];
    end
    //csr regf
    wire csr_we = status == stat_wb && is_csr;
@@ -173,37 +173,41 @@ module rv32_cpu
    
    //alu
    reg [31:0] alu_res;
-   always@(*)
-     (* parallel_case *)
-     case(1)
-       //rtype
-       is_add:  alu_res = rf_rd1 + rf_rd2;
-       is_sub:  alu_res = rf_rd1 - rf_rd2;
-       is_xor:  alu_res = rf_rd1 ^ rf_rd2;
-       is_or :  alu_res = rf_rd1 | rf_rd2;
-       is_and:  alu_res = rf_rd1 & rf_rd2;
-       is_sll:  alu_res = rf_rd1 << rf_rd2[4:0];
-       is_srl:  alu_res = rf_rd1 >> rf_rd2[4:0];
-       is_sra:  alu_res = $signed(rf_rd1) >>> rf_rd2[4:0];
-       is_slt:  alu_res = $signed(rf_rd1) < $signed(rf_rd2);
-       is_sltu: alu_res = (rf_rd1 < rf_rd2);
-       //itype
-       is_addi:  alu_res = rf_rd1 + itype_imm;
-       is_xori:  alu_res = rf_rd1 ^ itype_imm;
-       is_ori:   alu_res = rf_rd1 | itype_imm;
-       is_andi:  alu_res = rf_rd1 & itype_imm;
-       is_slli:  alu_res = rf_rd1 << itype_imm[4:0];
-       is_srli:  alu_res = rf_rd1 >> itype_imm[4:0]; 
-       is_srai:  alu_res = $signed(rf_rd1) >>> itype_imm[4:0];
-       is_slti:  alu_res = $signed(rf_rd1) < $signed(itype_imm);
-       is_sltiu: alu_res = rf_rd1 < itype_imm;
-       //load
-       is_load:  alu_res = rf_rd1 + itype_imm;
-       //store
-       is_store: alu_res = rf_rd1 + store_imm;
-       
-       default:  alu_res = 0;
-     endcase // case (1)
+   always@(posedge clk)begin
+      if(rst || status == stat_if) alu_res <= 0;
+      else
+	(* parallel_case *)
+	case(1)
+	  //rtype
+	  is_add:  alu_res = rf_rd1 + rf_rd2;
+	  is_sub:  alu_res = rf_rd1 - rf_rd2;
+	  is_xor:  alu_res = rf_rd1 ^ rf_rd2;
+	  is_or :  alu_res = rf_rd1 | rf_rd2;
+	  is_and:  alu_res = rf_rd1 & rf_rd2;
+	  is_sll:  alu_res = rf_rd1 << rf_rd2[4:0];
+	  is_srl:  alu_res = rf_rd1 >> rf_rd2[4:0];
+	  is_sra:  alu_res = $signed(rf_rd1) >>> rf_rd2[4:0];
+	  is_slt:  alu_res = $signed(rf_rd1) < $signed(rf_rd2);
+	  is_sltu: alu_res = (rf_rd1 < rf_rd2);
+	  //itype
+	  is_addi:  alu_res = rf_rd1 + itype_imm;
+	  is_xori:  alu_res = rf_rd1 ^ itype_imm;
+	  is_ori:   alu_res = rf_rd1 | itype_imm;
+	  is_andi:  alu_res = rf_rd1 & itype_imm;
+	  is_slli:  alu_res = rf_rd1 << itype_imm[4:0];
+	  is_srli:  alu_res = rf_rd1 >> itype_imm[4:0]; 
+	  is_srai:  alu_res = $signed(rf_rd1) >>> itype_imm[4:0];
+	  is_slti:  alu_res = $signed(rf_rd1) < $signed(itype_imm);
+	  is_sltiu: alu_res = rf_rd1 < itype_imm;
+	  //load
+	  is_load:  alu_res = rf_rd1 + itype_imm;
+	  //store
+	  is_store: alu_res = rf_rd1 + store_imm;
+	  
+	  default:  alu_res = 0;
+	endcase // case (1)
+   end // always@ (posedge clk)
+   
    //alu flags
    wire	lt = $signed(rf_rd1) < $signed(rf_rd2), ltu = rf_rd1 < rf_rd2, 
 	ge = ~lt, geu = ~ltu, eq = rf_rd1 == rf_rd2;

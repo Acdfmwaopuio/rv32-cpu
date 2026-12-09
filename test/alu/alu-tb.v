@@ -106,6 +106,8 @@ module tb;
   endtask
 
   initial begin
+    $dumpfile("build/alu.vcd"); 
+    $dumpvars(0);    
     if (!$value$plusargs("end=%d", prog_bytes)) prog_bytes = 552;
     repeat (3) @(posedge clk);
     rst <= 1'b0;
